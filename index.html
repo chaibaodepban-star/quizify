@@ -28,7 +28,7 @@ h2{font-size:18px;margin:0 0 5px}label{display:block;font-weight:700;margin:17px
 <h2>Tải đề bài của bạn</h2><p class="muted">Chọn file văn bản hoặc dán nội dung đề có các lựa chọn A, B, C, D.</p>
 <div class="drop">⬆️<br><b>Chọn file đề</b><br><small class="muted">Hỗ trợ TXT · Có thể dán nội dung PDF/Word đã sao chép</small><br><input type="file" id="file" accept=".txt"></div>
 <label for="source">Nội dung đề</label><textarea id="source" placeholder="Câu 1. Thủ đô Việt Nam là gì?&#10;A. Huế&#10;B. Hà Nội&#10;C. Đà Nẵng&#10;D. TP.HCM"></textarea>
-<label for="key">Đáp án đúng</label><textarea id="key" style="min-height:75px" placeholder="Trắc nghiệm: 1B, 2A · Đúng/Sai: 1Đ, 2S hoặc 1Đúng, 2Sai"></textarea>
+<label for="key">Đáp án đúng</label><textarea id="key" style="min-height:75px" placeholder="Trắc nghiệm: 1B, 2A · Đúng/Sai: 1aĐ, 1bS, 1cĐ, 1dS"></textarea>
 <div class="row"><button class="btn primary" id="create">Tạo bài quiz →</button><button class="btn gray" id="clear">Xóa nội dung</button></div><div class="status" id="status"></div>
 </div>
 <div id="outline" class="hidden">
@@ -41,7 +41,7 @@ h2{font-size:18px;margin:0 0 5px}label{display:block;font-weight:700;margin:17px
 </section>
 <aside>
 <div class="card side"><h2>Cách sử dụng</h2><ol><li>Tải đề hoặc dán nội dung.</li><li>Nhập đáp án đúng.</li><li>Làm bài và nộp để chấm điểm.</li></ol></div>
-<div class="card side"><h2>Định dạng câu hỏi</h2><p class="muted">Câu 1. Nội dung câu hỏi?<br>A. Phương án A<br>B. Phương án B<br>C. Phương án C<br>D. Phương án D<br><br>Dạng Đúng/Sai:<br>Câu 2. Xét các nhận định:<br>a) Nhận định thứ nhất.<br>b) Nhận định thứ hai.<br>c) Nhận định thứ ba.<br>d) Nhận định thứ tư.<br><br>Hoặc câu nhận định Đúng/Sai: Câu 2. Nội dung nhận định.</p><p class="muted">Đáp án: 1B, 2C hoặc 2aĐ, 2bS, 2cĐ, 2dS</p></div>
+<div class="card side"><h2>Định dạng câu hỏi</h2><p class="muted">Câu 1. Nội dung câu hỏi?<br>A. Phương án A<br>B. Phương án B<br>C. Phương án C<br>D. Phương án D<br><br>Dạng Đúng/Sai:<br>Câu 2. Xét các nhận định:<br>a) Nhận định thứ nhất.<br>b) Nhận định thứ hai.<br>c) Nhận định thứ ba.<br>d) Nhận định thứ tư.<br><br>Đáp án: 1B, 2C hoặc 2aĐ, 2bS, 2cĐ, 2dS</p></div>
 </aside></div>
 <section class="card hidden" id="quiz" style="margin-top:22px"></section>
 </main>
@@ -51,72 +51,76 @@ function switchMode(outline){$('paper').classList.toggle('hidden',outline);$('ou
 $('tabPaper').onclick=()=>switchMode(false);$('tabOutline').onclick=()=>switchMode(true);
 $('file').onchange=async e=>{let f=e.target.files[0];if(f)$('source').value=await f.text()};
 $('fileOutline').onchange=async e=>{let f=e.target.files[0];if(f)$('outlineText').value=await f.text()};
+
+/* Parser linh hoạt: chuẩn hóa dấu cách, hỗ trợ Câu 1, Câu 1., Câu 1: và phương án A), A. */
 function answerMap(s){
-let out={}, re=/(?:câu\s*)?(\d+)\s*([a-d])\s*[:.)-]?\s*(đúng|sai|đ|s|t|f)/giu, m;
-while((m=re.exec(s))!==null){let v=m[3].toUpperCase();out[m[1]+m[2].toLowerCase()]=['ĐÚNG','Đ','T'].includes(v)?'Đúng':'Sai'}
-let mc=/(\d+)\s*[.):-]?\s*([A-D])\b/gi;
-while((m=mc.exec(s))!==null)out[m[1]]=m[2].toUpperCase();
-return out
+ const out={};
+ const normalized=(s||'').replace(/[：]/g,':').replace(/[，、;]/g,',');
+ let m;
+ const tf=/(?:câu\s*)?(\d+)\s*([a-d])\s*[:.)-]?\s*(đúng|sai|đ|s|t|f)(?=\s*(?:,|;|$))/giu;
+ while((m=tf.exec(normalized))!==null){const v=m[3].toLocaleUpperCase('vi');out[m[1]+m[2].toLowerCase()]=['ĐÚNG','Đ','T'].includes(v)?'Đúng':'Sai'}
+ const mc=/(?:câu\s*)?(\d+)\s*[.): -]?\s*([A-D])(?=\s*(?:,|;|$))/giu;
+ while((m=mc.exec(normalized))!==null)out[m[1]]=m[2].toUpperCase();
+ return out;
 }
 function parse(text,key){
-let lines=text.replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean), groups=[],cur=null;
-for(let line of lines){
-let qm=line.match(/^(?:câu\s*)?(\d+)\s*[.)、:-]\s*(.*)$/i);
-let sub=line.match(/^([a-d])\s*[.)、:-]\s*(.+)$/i);
-let opt=line.match(/^([A-D])\s*[.)、:-]\s*(.+)$/i);
-if(qm){if(cur)groups.push(cur);cur={n:+qm[1],text:qm[2],opts:{},statements:[]}}
-else if(sub&&cur)cur.statements.push({label:sub[1].toLowerCase(),text:sub[2]});
-else if(opt&&cur)cur.opts[opt[1].toUpperCase()]=opt[2];
-else if(cur)cur.text+=(cur.text?' ':'')+line;
+ const lines=(text||'').replace(/\r/g,'').replace(/\u00a0/g,' ').split('\n').map(x=>x.trim()).filter(Boolean);
+ const groups=[];let cur=null;
+ for(let raw of lines){
+  let line=raw.replace(/^[\u200b\ufeff]+/,'').trim();
+  const qm=line.match(/^(?:câu|cau)\s*(\d+)\s*[.)、:：-]?\s*(.*)$/i) || line.match(/^(\d+)\s*[.)、:：-]\s*(.+)$/);
+  const opt=line.match(/^([A-D])\s*[.)、:：-]\s*(.+)$/);
+  const sub=line.match(/^([a-d])\s*[.)、:：-]\s*(.+)$/);
+  if(qm){if(cur)groups.push(cur);cur={n:Number(qm[1]),text:(qm[2]||'').trim(),opts:{},statements:[]};}
+  else if(opt&&cur)cur.opts[opt[1].toUpperCase()]=opt[2].trim();
+  else if(sub&&cur)cur.statements.push({label:sub[1].toLowerCase(),text:sub[2].trim()});
+  else if(cur)cur.text+=(cur.text?' ':'')+line;
+ }
+ if(cur)groups.push(cur);
+ const map=answerMap(key),result=[],issues=[];
+ for(const q of groups){
+  if(q.statements.length){
+   const statements=q.statements.filter(x=>map[q.n+x.label]).map(x=>({...x,id:q.n+x.label,correct:map[q.n+x.label]}));
+   if(statements.length)result.push({n:q.n,text:q.text||'Xác định các nhận định sau là Đúng hay Sai:',type:'tfgroup',statements});
+   else issues.push('Câu '+q.n+': chưa có đáp án cho các ý a/b/c/d.');
+  }else{
+   const choices=Object.keys(q.opts).length;
+   if(q.text&&choices>=2&&map[q.n]&&q.opts[map[q.n]])result.push({...q,correct:map[q.n],type:'mcq'});
+   else issues.push('Câu '+q.n+': cần có nội dung, ít nhất 2 phương án và đáp án khớp.');
+  }
+ }
+ return {questions:result,issues,found:groups.length};
 }
-if(cur)groups.push(cur);
-let map=answerMap(key),result=[];
-for(let q of groups){
-if(q.statements.length){
-let statements=q.statements.filter(x=>map[q.n+x.label]).map(x=>({...x,id:q.n+x.label,correct:map[q.n+x.label]}));
-if(statements.length)result.push({n:q.n,text:q.text||'Xác định các nhận định sau là Đúng hay Sai:',type:'tfgroup',statements});
-}else if(q.text&&Object.keys(q.opts).length>=2&&map[q.n]&&q.opts[map[q.n]])result.push({...q,correct:map[q.n],type:'mcq'});
-}
-return result
-}
-$('create').onclick=()=>{let data=parse($('source').value,$('key').value);if(!data.length){$('status').textContent='Chưa nhận diện được câu hỏi/đáp án. Kiểm tra định dạng mẫu bên phải nhé.';return}start(data)};
+$('create').onclick=()=>{
+ const parsed=parse($('source').value,$('key').value),data=parsed.questions;
+ if(!data.length){
+  const msg=parsed.found===0?'Không tìm thấy dòng bắt đầu bằng “Câu 1.”. Hãy kiểm tra nội dung đề đã được dán vào ô chưa.':parsed.issues.join(' ');
+  $('status').textContent=msg+' Ví dụ đáp án trắc nghiệm: 1B, 2A.';
+  return;
+ }
+ $('status').textContent=parsed.issues.length?'Đã nhận diện '+data.length+' câu. Bỏ qua: '+parsed.issues.join(' '):'Đã nhận diện '+data.length+' câu hỏi.';
+ start(data);
+};
 $('clear').onclick=()=>{$('source').value='';$('key').value='';$('status').textContent=''};
 function start(data){qs=data;answers={};at=0;$('setup').classList.add('hidden');$('quiz').classList.remove('hidden');render()}
 function render(){
-let q=qs[at],total=qs.length;
-let html='<div style="display:flex;justify-content:space-between"><b>BÀI LUYỆN TẬP</b><span class="muted">'+total+' câu</span></div><div class="muted">Câu '+(at+1)+' / '+total+'</div><div class="progress"><span style="width:'+((at+1)/total*100)+'%"></span></div><div class="question"></div><div id="opts"></div><div class="row" style="justify-content:space-between"><button class="btn gray" id="prev" '+(!at?'disabled':'')+'>← Câu trước</button><button class="btn primary" id="next">'+(at===total-1?'Nộp bài':'Câu tiếp →')+'</button></div><p class="muted">Đã trả lời '+Object.keys(answers).length+'/'+countParts()+' ý/câu</p>';
-$('quiz').innerHTML=html;$('quiz').querySelector('.question').textContent=q.text;
-let opts=$('opts');
-if(q.type==='tfgroup'){
-q.statements.forEach(st=>{
-let box=document.createElement('div');box.style.cssText='border:1px solid var(--line);border-radius:12px;padding:13px;margin:12px 0';
-let label=document.createElement('div');label.style.cssText='font-weight:700;margin-bottom:10px';label.textContent=st.label+') '+st.text;box.append(label);
-['Đúng','Sai'].forEach(v=>{let b=document.createElement('button');b.className='btn '+(answers[st.id]===v?'primary':'gray');b.style.marginRight='8px';b.textContent=v;b.onclick=()=>{answers[st.id]=v;render()};box.append(b)});
-opts.append(box)
-});
-}else{
-Object.entries(q.opts).forEach(([k,v])=>{let d=document.createElement('div');d.className='option'+(answers[q.n]===k?' selected':'');let l=document.createElement('span');l.className='letter';l.textContent=k+'.';let t=document.createElement('span');t.textContent=v;d.append(l,t);d.onclick=()=>{answers[q.n]=k;render()};opts.append(d)})
-}
-$('prev').onclick=()=>{at--;render()};
-$('next').onclick=()=>{if(at<total-1){at++;render()}else if(confirm('Nộp bài và xem kết quả?'))grade()}
+ let q=qs[at],total=qs.length;
+ let html='<div style="display:flex;justify-content:space-between"><b>BÀI LUYỆN TẬP</b><span class="muted">'+total+' câu</span></div><div class="muted">Câu '+(at+1)+' / '+total+'</div><div class="progress"><span style="width:'+((at+1)/total*100)+'%"></span></div><div class="question"></div><div id="opts"></div><div class="row" style="justify-content:space-between"><button class="btn gray" id="prev" '+(!at?'disabled':'')+'>← Câu trước</button><button class="btn primary" id="next">'+(at===total-1?'Nộp bài':'Câu tiếp →')+'</button></div><p class="muted">Đã trả lời '+Object.keys(answers).length+'/'+countParts()+' ý/câu</p>';
+ $('quiz').innerHTML=html;$('quiz').querySelector('.question').textContent=q.text;let opts=$('opts');
+ if(q.type==='tfgroup'){
+  q.statements.forEach(st=>{let box=document.createElement('div');box.style.cssText='border:1px solid var(--line);border-radius:12px;padding:13px;margin:12px 0';let label=document.createElement('div');label.style.cssText='font-weight:700;margin-bottom:10px';label.textContent=st.label+') '+st.text;box.append(label);['Đúng','Sai'].forEach(v=>{let b=document.createElement('button');b.className='btn '+(answers[st.id]===v?'primary':'gray');b.style.marginRight='8px';b.textContent=v;b.onclick=()=>{answers[st.id]=v;render()};box.append(b)});opts.append(box)});
+ }else{Object.entries(q.opts).forEach(([k,v])=>{let d=document.createElement('div');d.className='option'+(answers[q.n]===k?' selected':'');let l=document.createElement('span');l.className='letter';l.textContent=k+'.';let t=document.createElement('span');t.textContent=v;d.append(l,t);d.onclick=()=>{answers[q.n]=k;render()};opts.append(d)})}
+ $('prev').onclick=()=>{at--;render()};$('next').onclick=()=>{if(at<total-1){at++;render()}else if(confirm('Nộp bài và xem kết quả?'))grade()};
 }
 function countParts(){return qs.reduce((n,q)=>n+(q.type==='tfgroup'?q.statements.length:1),0)}
 function grade(){
-let correct=0,all=countParts();$('quiz').innerHTML='<div class="score"><div class="muted">KẾT QUẢ CỦA BẠN</div><strong id="score">0/10</strong><b id="summary"></b><p class="muted">Xem lại từng câu và từng nhận định bên dưới.</p><button class="btn primary" id="again">Làm lại</button> <button class="btn gray" id="new">Tạo bài mới</button></div><div id="reviews"></div>';
-qs.forEach((q,i)=>{
-let d=document.createElement('div');d.className='review';let h=document.createElement('b');h.textContent='Câu '+q.n+'. '+q.text;d.append(h);
-if(q.type==='tfgroup'){
-q.statements.forEach(st=>{let ok=answers[st.id]===st.correct;if(ok)correct++;let p=document.createElement('p');p.className=ok?'good':'bad';p.textContent=st.label+') '+st.text+' — '+(ok?'✓ Đúng':'✗ Sai')+' · Bạn chọn: '+(answers[st.id]||'Chưa chọn')+' · Đáp án: '+st.correct;d.append(p)})
-}else{
-let ok=answers[q.n]===q.correct;if(ok)correct++;let p=document.createElement('p');p.className=ok?'good':'bad';p.textContent=(ok?'✓ Đúng':'✗ Sai')+' — Bạn chọn: '+(answers[q.n]||'Chưa trả lời')+' · Đáp án đúng: '+q.correct+'. '+q.opts[q.correct];d.append(p)
+ let correct=0,all=countParts();$('quiz').innerHTML='<div class="score"><div class="muted">KẾT QUẢ CỦA BẠN</div><strong id="score">0/10</strong><b id="summary"></b><p class="muted">Xem lại từng câu và từng nhận định bên dưới.</p><button class="btn primary" id="again">Làm lại</button> <button class="btn gray" id="new">Tạo bài mới</button></div><div id="reviews"></div>';
+ qs.forEach(q=>{let d=document.createElement('div');d.className='review';let h=document.createElement('b');h.textContent='Câu '+q.n+'. '+q.text;d.append(h);
+  if(q.type==='tfgroup'){q.statements.forEach(st=>{let ok=answers[st.id]===st.correct;if(ok)correct++;let p=document.createElement('p');p.className=ok?'good':'bad';p.textContent=st.label+') '+st.text+' — '+(ok?'✓ Đúng':'✗ Sai')+' · Bạn chọn: '+(answers[st.id]||'Chưa chọn')+' · Đáp án: '+st.correct;d.append(p)})}
+  else{let ok=answers[q.n]===q.correct;if(ok)correct++;let p=document.createElement('p');p.className=ok?'good':'bad';p.textContent=(ok?'✓ Đúng':'✗ Sai')+' — Bạn chọn: '+(answers[q.n]||'Chưa trả lời')+' · Đáp án đúng: '+q.correct+'. '+q.opts[q.correct];d.append(p)}
+  $('reviews').append(d)
+ });
+ $('score').textContent=(correct/all*10).toFixed(1)+'/10';$('summary').textContent=correct+'/'+all+' ý/câu đúng';$('again').onclick=()=>start(qs);$('new').onclick=()=>{$('quiz').classList.add('hidden');$('setup').classList.remove('hidden')};
 }
-$('reviews').append(d)
-});
-$('score').textContent=(correct/all*10).toFixed(1)+'/10';$('summary').textContent=correct+'/'+all+' ý/câu đúng';
-$('again').onclick=()=>start(qs);$('new').onclick=()=>{$('quiz').classList.add('hidden');$('setup').classList.remove('hidden')}
-}
-$('generate').onclick=()=>{let text=$('outlineText').value.trim();if(text.length<80){$('outlineStatus').textContent='Hãy nhập đề cương dài hơn (ít nhất khoảng 80 ký tự).';return}
-let sentences=text.split(/[.!?\n]+/).map(s=>s.trim()).filter(s=>s.length>35),data=[];
-for(let s of sentences){let words=s.split(/\s+/),idx=words.findIndex(w=>w.replace(/[^\p{L}]/gu,'').length>6);if(idx<0)continue;let answer=words[idx].replace(/[.,;:!?]$/,'');let blank=[...words];blank[idx]='_____';data.push({n:data.length+1,text:'Từ nào phù hợp để hoàn thành câu sau?\n'+blank.join(' '),opts:{A:answer,B:'Phương án khác 1',C:'Phương án khác 2',D:'Phương án khác 3'},correct:'A'});if(data.length===8)break}
-if(data.length<2){$('outlineStatus').textContent='Chưa tìm thấy đủ câu/ý để tạo câu hỏi.';return}start(data)};
+$('generate').onclick=()=>{let text=$('outlineText').value.trim();if(text.length<80){$('outlineStatus').textContent='Hãy nhập đề cương dài hơn (ít nhất khoảng 80 ký tự).';return}let sentences=text.split(/[.!?\n]+/).map(s=>s.trim()).filter(s=>s.length>35),data=[];for(let s of sentences){let words=s.split(/\s+/),idx=words.findIndex(w=>w.replace(/[^\p{L}]/gu,'').length>6);if(idx<0)continue;let answer=words[idx].replace(/[.,;:!?]$/,'');let blank=[...words];blank[idx]='_____';data.push({n:data.length+1,text:'Từ nào phù hợp để hoàn thành câu sau?\n'+blank.join(' '),opts:{A:answer,B:'Phương án khác 1',C:'Phương án khác 2',D:'Phương án khác 3'},correct:'A'});if(data.length===8)break}if(data.length<2){$('outlineStatus').textContent='Chưa tìm thấy đủ câu/ý để tạo câu hỏi.';return}start(data)};
 </script></body></html>
